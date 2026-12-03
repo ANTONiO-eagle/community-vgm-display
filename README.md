@@ -2,6 +2,10 @@
 
 This repository documents an independent, unofficial RP2040 display firmware experiment for the Video Game Module for Flipper Zero. It is not affiliated with or endorsed by Flipper Devices Inc. or DarkFlippers, and it is not an Unleashed branch or release. “Flipper Zero” is a trademark of Flipper Devices Inc.; “Video Game Module” identifies the hardware.
 
+## Community VGM F7 host preview 0.2
+
+The [F7 host preview sources and verification materials](f7-host-preview-0.2/) include the patch and separate **VGM Display (Preview)** settings app. The exact build base is [Unleashed 095 at `9c63277`](https://github.com/DarkFlippers/unleashed-firmware/tree/9c6327764c18fc8376b5941aa8bde79fe681fe8f). This is an independent proposal, not an official Unleashed release or a claim that the app runs on stock Unleashed. Build and bench verification are documented; hardware test results for this host are not yet published.
+
 ## v0.3.1 preview
 
 The [independent VGM Display 0.3.1 pre-release](https://github.com/ANTONiO-eagle/community-vgm-display/releases/tag/vgm-display-v0.3.1-preview) contains the RP2040 UF2, matching reconstructed source archive and separate Desktop Settings 0.2 files. Use the four named assets and SHA-256 values in the release notes, not GitHub’s generated source links.
@@ -14,7 +18,7 @@ UF2 SHA-256: `097dc0bd407f39b558e9baa4ad86c371bdfbfed276a223c862aa1545ecc8d71c`.
 
 ## Desktop Settings companion
 
-The device owner confirmed that the separate settings app worked on Hybridus UI for Flipper Zero F7 (API 88.27). The app relies on Hybridus-specific host functions. It is not compatible with stock Unleashed or with arbitrary builds that happen to report API 88.27. This does not establish complete end-to-end compatibility with the VGM preview, including RGB synchronization and settings persistence after a power cycle. The available companion source snapshot omits five Hybridus host implementations; it is not sufficient on its own to reproduce the complete host and app stack.
+The device owner confirmed that the separate settings app worked on an earlier independent Flipper Zero F7 host (API 88.27). The app relies on host functions specific to that earlier build. It is not compatible with stock Unleashed or with arbitrary builds that happen to report API 88.27. This does not establish complete end-to-end compatibility with the VGM preview, including RGB synchronization and settings persistence after a power cycle. The available companion source snapshot omits five host implementations from that earlier build; it is not sufficient on its own to reproduce the complete host and app stack.
 
 ## Source, attribution and licensing
 
