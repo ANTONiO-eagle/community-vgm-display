@@ -1,10 +1,10 @@
-# Hybridus VGM Display — verification notes
+# Community VGM Display
 
 This repository documents an independent, unofficial RP2040 display firmware experiment for the Video Game Module for Flipper Zero. It is not affiliated with or endorsed by Flipper Devices Inc. or DarkFlippers, and it is not an Unleashed branch or release. “Flipper Zero” is a trademark of Flipper Devices Inc.; “Video Game Module” identifies the hardware.
 
 ## v0.3.1 preview
 
-The [independent VGM Display 0.3.1 pre-release](https://github.com/ANTONiO-eagle/hybridus-vgm-display/releases/tag/vgm-display-v0.3.1-preview) contains the RP2040 UF2, matching reconstructed source archive and separate Desktop Settings 0.2 files. Use the four named assets and SHA-256 values in the release notes, not GitHub’s generated source links.
+The [independent VGM Display 0.3.1 pre-release](https://github.com/ANTONiO-eagle/community-vgm-display/releases/tag/vgm-display-v0.3.1-preview) contains the RP2040 UF2, matching reconstructed source archive and separate Desktop Settings 0.2 files. Use the four named assets and SHA-256 values in the release notes, not GitHub’s generated source links.
 
 The device owner reported that screen mirroring, decorative side panels, and display inversion worked on a 1920×1080 monitor. This is the monitor resolution, not the signal resolution produced by the module.
 
@@ -14,7 +14,7 @@ UF2 SHA-256: `097dc0bd407f39b558e9baa4ad86c371bdfbfed276a223c862aa1545ecc8d71c`.
 
 ## Desktop Settings companion
 
-The device owner confirmed that the separate settings app worked on Hybridus UI for Flipper Zero F7 (API 88.27). The app relies on Hybridus-specific host functions. This does not establish complete end-to-end compatibility with the VGM preview, including RGB synchronization and settings persistence after a power cycle. The available companion source snapshot omits five Hybridus host implementations; it is not sufficient on its own to reproduce the complete host and app stack.
+The device owner confirmed that the separate settings app worked on Hybridus UI for Flipper Zero F7 (API 88.27). The app relies on Hybridus-specific host functions. It is not compatible with stock Unleashed or with arbitrary builds that happen to report API 88.27. This does not establish complete end-to-end compatibility with the VGM preview, including RGB synchronization and settings persistence after a power cycle. The available companion source snapshot omits five Hybridus host implementations; it is not sufficient on its own to reproduce the complete host and app stack.
 
 ## Source, attribution and licensing
 
