@@ -1,0 +1,2 @@
+PASS: full archived diff applies to the pinned base, and all 13 files match the tested tree
+PASS: all 16 recursive Git submodule commits match the pin list

@@ -1,0 +1,18 @@
+{
+  "base": {
+    "bytes": 875364,
+    "pages_4096": 214,
+    "sha256": "c33f160f342ce8b49266713267eae2f2345a287fe8058f79e3fe9da00c7926d8"
+  },
+  "candidate": {
+    "bytes": 875840,
+    "pages_4096": 214,
+    "sha256": "cbaf1618a0d8f8061423e0399c16248725e7f550d822ebb1885572e0e6c3e96b"
+  },
+  "delta_flash_bytes": 476,
+  "delta_pages_4096": 0,
+  "companion_fap": {
+    "bytes": 3324,
+    "sha256": "98832bbbeefb1517a806de2dbbc1e4c59e15a533e22a412e189a7ecdd41ffe61"
+  }
+}

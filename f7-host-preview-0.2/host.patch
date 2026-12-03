@@ -1,0 +1,536 @@
+diff --git a/applications/services/gui/canvas.c b/applications/services/gui/canvas.c
+index 581bc93..4e08f08 100644
+--- a/applications/services/gui/canvas.c
++++ b/applications/services/gui/canvas.c
+@@ -48,12 +48,12 @@ void canvas_free(Canvas* canvas) {
+     free(canvas);
+ }
+ 
+-static void canvas_lock(Canvas* canvas) {
++void canvas_lock(Canvas* canvas) {
+     furi_assert(canvas);
+     furi_check(furi_mutex_acquire(canvas->mutex, FuriWaitForever) == FuriStatusOk);
+ }
+ 
+-static void canvas_unlock(Canvas* canvas) {
++void canvas_unlock(Canvas* canvas) {
+     furi_assert(canvas);
+     furi_check(furi_mutex_release(canvas->mutex) == FuriStatusOk);
+ }
+diff --git a/applications/services/gui/canvas_i.h b/applications/services/gui/canvas_i.h
+index 213c9a2..5666921 100644
+--- a/applications/services/gui/canvas_i.h
++++ b/applications/services/gui/canvas_i.h
+@@ -18,6 +18,10 @@
+ extern "C" {
+ #endif
+ 
++/* Serializes access to commit callbacks and their published snapshots. Does not lock drawing. */
++void canvas_lock(Canvas* canvas);
++void canvas_unlock(Canvas* canvas);
++
+ typedef void (*CanvasCommitCallback)(
+     uint8_t* data,
+     size_t size,
+diff --git a/applications/services/rpc/application.fam b/applications/services/rpc/application.fam
+index 7c0b681..a864933 100644
+--- a/applications/services/rpc/application.fam
++++ b/applications/services/rpc/application.fam
+@@ -4,6 +4,7 @@ App(
+     entry_point="rpc_on_system_start",
+     cdefines=["SRV_RPC"],
+     requires=["cli"],
++    provides=["community_vgm_settings"],
+     order=10,
+-    sdk_headers=["rpc_app.h"],
++    sdk_headers=["rpc_app.h", "community_vgm.h"],
+ )
+diff --git a/applications/services/rpc/community_vgm.h b/applications/services/rpc/community_vgm.h
+new file mode 100644
+index 0000000..a98a47b
+--- /dev/null
++++ b/applications/services/rpc/community_vgm.h
+@@ -0,0 +1,24 @@
++/* SPDX-License-Identifier: GPL-3.0-only */
++#pragma once
++#include <stdint.h>
++
++#define COMMUNITY_VGM_RGB_MASK UINT32_C(0xffff)
++#define COMMUNITY_VGM_INVERT (UINT32_C(1) << 16)
++#define COMMUNITY_VGM_BEZEL (UINT32_C(1) << 17)
++#define COMMUNITY_VGM_ENABLE (UINT32_C(1) << 18)
++#define COMMUNITY_VGM_READ UINT32_MAX
++#define COMMUNITY_VGM_MASK \
++    (COMMUNITY_VGM_RGB_MASK | COMMUNITY_VGM_INVERT | COMMUNITY_VGM_BEZEL | COMMUNITY_VGM_ENABLE)
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++/* Packed volatile configuration, not an apply or persistence acknowledgement.
++ * Pass COMMUNITY_VGM_READ to read; otherwise values containing unknown bits are ignored.
++ * The Community VGM Settings app is the only supported writer. */
++uint32_t community_vgm_control(uint32_t value);
++
++#ifdef __cplusplus
++}
++#endif
+diff --git a/applications/services/rpc/community_vgm_wire.c b/applications/services/rpc/community_vgm_wire.c
+new file mode 100644
+index 0000000..1c63f96
+--- /dev/null
++++ b/applications/services/rpc/community_vgm_wire.c
+@@ -0,0 +1,51 @@
++/* SPDX-License-Identifier: GPL-3.0-only */
++#include "community_vgm_wire.h"
++#include <string.h>
++
++static uint32_t community_vgm_config = UINT32_C(0xfc00); // Orange, controls off.
++
++uint32_t community_vgm_control(uint32_t value) {
++    if((value & ~COMMUNITY_VGM_MASK) == 0) {
++        __atomic_store_n(&community_vgm_config, value, __ATOMIC_RELAXED);
++        return value;
++    }
++    return __atomic_load_n(&community_vgm_config, __ATOMIC_RELAXED);
++}
++
++static void write16le(uint8_t* dest, uint16_t value) {
++    dest[0] = (uint8_t)value;
++    dest[1] = (uint8_t)(value >> 8);
++}
++
++size_t community_vgm_extend(
++    CommunityVgmWire* wire,
++    bool uart,
++    uint8_t* bitmap,
++    size_t size,
++    uint32_t config) {
++    if(!uart || size != COMMUNITY_VGM_FRAME_SIZE || !(config & COMMUNITY_VGM_ENABLE) ||
++       (config & ~COMMUNITY_VGM_MASK)) {
++        return size;
++    }
++
++    if(config != wire->previous) {
++        uint8_t* t = bitmap + size;
++        memcpy(t, "HVG2", 4);
++        t[4] = 2;
++        t[5] = (config & COMMUNITY_VGM_INVERT) != 0;
++        write16le(t + 6, ++wire->revision);
++        write16le(t + 8, 0); // Black background (pre-inversion).
++        write16le(t + 10, (uint16_t)config);
++        t[12] = (config & COMMUNITY_VGM_BEZEL) ? 2 : 0;
++        t[13] = 1; // SET_MANUAL only. Never send SAVE or SYNC.
++        uint16_t crc = 0xffff;
++        for(size_t i = 0; i < 14; ++i) {
++            uint8_t fold = (uint8_t)(crc >> 8) ^ t[i];
++            fold ^= fold >> 4;
++            crc = (uint16_t)((crc << 8) ^ (fold << 12) ^ (fold << 5) ^ fold);
++        }
++        write16le(t + 14, crc);
++        wire->previous = config;
++    }
++    return size + COMMUNITY_VGM_TRAILER_SIZE;
++}
+diff --git a/applications/services/rpc/community_vgm_wire.h b/applications/services/rpc/community_vgm_wire.h
+new file mode 100644
+index 0000000..349079f
+--- /dev/null
++++ b/applications/services/rpc/community_vgm_wire.h
+@@ -0,0 +1,23 @@
++/* SPDX-License-Identifier: GPL-3.0-only */
++#pragma once
++#include <stdbool.h>
++#include <stddef.h>
++#include "community_vgm.h"
++
++#define COMMUNITY_VGM_FRAME_SIZE 1024u
++#define COMMUNITY_VGM_TRAILER_SIZE 16u
++
++typedef struct {
++    uint32_t previous;
++    uint16_t revision;
++} CommunityVgmWire;
++
++/* Start zeroed for each stream and retain the same bitmap storage for its lifetime.
++ * The producer updates only the bitmap prefix, so the trailer is rewritten only
++ * when config changes. v0.3.1 accepts identical retries; there is no apply ACK. */
++size_t community_vgm_extend(
++    CommunityVgmWire* wire,
++    bool uart,
++    uint8_t* bitmap,
++    size_t size,
++    uint32_t config);
+diff --git a/applications/services/rpc/rpc.c b/applications/services/rpc/rpc.c
+index 7384805..21c38ff 100644
+--- a/applications/services/rpc/rpc.c
++++ b/applications/services/rpc/rpc.c
+@@ -483,17 +483,20 @@ void rpc_send(RpcSession* session, PB_Main* message) {
+ 
+     pb_encode_ex(&ostream, &PB_Main_msg, message, PB_ENCODE_DELIMITED);
+ 
++    rpc_send_serialized(session, buffer, ostream.bytes_written);
++    free(buffer);
++}
++
++void rpc_send_serialized(RpcSession* session, uint8_t* buffer, size_t size) {
+ #ifdef SRV_RPC_DEBUG
+-    rpc_debug_print_data("OUTPUT", buffer, ostream.bytes_written);
++    rpc_debug_print_data("OUTPUT", buffer, size);
+ #endif
+ 
+     furi_mutex_acquire(session->callbacks_mutex, FuriWaitForever);
+     if(session->send_bytes_callback) {
+-        session->send_bytes_callback(session->context, buffer, ostream.bytes_written);
++        session->send_bytes_callback(session->context, buffer, size);
+     }
+     furi_mutex_release(session->callbacks_mutex);
+-
+-    free(buffer);
+ }
+ 
+ void rpc_send_and_release(RpcSession* session, PB_Main* message) {
+diff --git a/applications/services/rpc/rpc_gui.c b/applications/services/rpc/rpc_gui.c
+index 292fc2e..8e5072c 100644
+--- a/applications/services/rpc/rpc_gui.c
++++ b/applications/services/rpc/rpc_gui.c
+@@ -1,4 +1,5 @@
+ #include "rpc_i.h"
++#include "community_vgm_wire.h"
+ #include <gui/gui_i.h>
+ #include <assets_icons.h>
+ 
+@@ -64,6 +65,7 @@ typedef struct {
+     // Transmit
+     PB_Main* transmit_frame;
+     FuriThread* transmit_thread;
++    size_t framebuffer_size;
+ 
+     bool virtual_display_not_empty;
+     bool is_streaming;
+@@ -92,7 +94,7 @@ static void rpc_system_gui_screen_stream_frame_callback(
+     RpcGuiSystem* rpc_gui = (RpcGuiSystem*)context;
+     uint8_t* buffer = rpc_gui->transmit_frame->content.gui_screen_frame.data->bytes;
+ 
+-    furi_assert(size == rpc_gui->transmit_frame->content.gui_screen_frame.data->size);
++    furi_assert(size == rpc_gui->framebuffer_size);
+ 
+     memcpy(buffer, data, size);
+     rpc_gui->transmit_frame->content.gui_screen_frame.orientation =
+@@ -101,19 +103,53 @@ static void rpc_system_gui_screen_stream_frame_callback(
+     furi_thread_flags_set(furi_thread_get_id(rpc_gui->transmit_thread), RpcGuiWorkerFlagTransmit);
+ }
+ 
++/* For a delimited ScreenFrame: outer prefix 2, field 22 key 2, submessage
++ * length 2, bitmap key 1 + length 2, and non-default orientation 2 bytes. */
++#define RPC_GUI_SCREEN_FRAME_OVERHEAD 11u
++
++static void rpc_system_gui_send_expansion_frame(RpcGuiSystem* rpc_gui, CommunityVgmWire* wire) {
++    PB_Main* frame = rpc_gui->transmit_frame;
++    pb_bytes_array_t* data = frame->content.gui_screen_frame.data;
++    data->size = community_vgm_extend(
++        wire,
++        true,
++        data->bytes,
++        rpc_gui->framebuffer_size,
++        community_vgm_control(COMMUNITY_VGM_READ));
++
++    const size_t capacity = data->size + RPC_GUI_SCREEN_FRAME_OVERHEAD;
++    uint8_t* packet = malloc(capacity);
++    pb_ostream_t output = pb_ostream_from_buffer(packet, capacity);
++    // Canvas commit holds the same mutex while publishing bitmap and orientation.
++    canvas_lock(rpc_gui->gui->canvas);
++    const bool encoded = pb_encode_ex(&output, &PB_Main_msg, frame, PB_ENCODE_DELIMITED);
++    canvas_unlock(rpc_gui->gui->canvas);
++    // Do not block GUI (including direct-draw callbacks) on the expansion wire.
++    if(encoded) rpc_send_serialized(rpc_gui->session, packet, output.bytes_written);
++    free(packet);
++}
++
+ static int32_t rpc_system_gui_screen_stream_frame_transmit_thread(void* context) {
+     furi_assert(context);
+ 
+     RpcGuiSystem* rpc_gui = (RpcGuiSystem*)context;
+ 
++    const bool expansion_uart = rpc_session_get_owner(rpc_gui->session) == RpcOwnerUart;
++    CommunityVgmWire vgm_wire = {0};
+     uint32_t transmit_time = 0;
+     while(true) {
+         uint32_t flags =
+             furi_thread_flags_wait(RpcGuiWorkerFlagAny, FuriFlagWaitAny, FuriWaitForever);
+ 
++        if(expansion_uart && (flags & RpcGuiWorkerFlagExit)) break;
++
+         if(flags & RpcGuiWorkerFlagTransmit) {
+             transmit_time = furi_get_tick();
+-            rpc_send(rpc_gui->session, rpc_gui->transmit_frame);
++            if(expansion_uart && rpc_gui->framebuffer_size == COMMUNITY_VGM_FRAME_SIZE) {
++                rpc_system_gui_send_expansion_frame(rpc_gui, &vgm_wire);
++            } else {
++                rpc_send(rpc_gui->session, rpc_gui->transmit_frame);
++            }
+             transmit_time = furi_get_tick() - transmit_time;
+ 
+             // Guaranteed bandwidth reserve
+@@ -147,14 +183,17 @@ static void rpc_system_gui_start_screen_stream_process(const PB_Main* request, v
+         rpc_send_and_release_empty(session, request->command_id, PB_CommandStatus_OK);
+ 
+         rpc_gui->is_streaming = true;
+-        size_t framebuffer_size = gui_get_framebuffer_size(rpc_gui->gui);
++        rpc_gui->framebuffer_size = gui_get_framebuffer_size(rpc_gui->gui);
++        const size_t headroom = rpc_session_get_owner(session) == RpcOwnerUart ?
++                                    COMMUNITY_VGM_TRAILER_SIZE :
++                                    0;
+         // Reusable Frame
+         rpc_gui->transmit_frame = malloc(sizeof(PB_Main));
+         rpc_gui->transmit_frame->which_content = PB_Main_gui_screen_frame_tag;
+         rpc_gui->transmit_frame->command_status = PB_CommandStatus_OK;
+         rpc_gui->transmit_frame->content.gui_screen_frame.data =
+-            malloc(PB_BYTES_ARRAY_T_ALLOCSIZE(framebuffer_size));
+-        rpc_gui->transmit_frame->content.gui_screen_frame.data->size = framebuffer_size;
++            malloc(PB_BYTES_ARRAY_T_ALLOCSIZE(rpc_gui->framebuffer_size + headroom));
++        rpc_gui->transmit_frame->content.gui_screen_frame.data->size = rpc_gui->framebuffer_size;
+         // Transmission thread for async TX
+         rpc_gui->transmit_thread = furi_thread_alloc_ex(
+             "GuiRpcWorker", 1024, rpc_system_gui_screen_stream_frame_transmit_thread, rpc_gui);
+@@ -165,6 +204,19 @@ static void rpc_system_gui_start_screen_stream_process(const PB_Main* request, v
+     }
+ }
+ 
++static void rpc_system_gui_release_stream(RpcGuiSystem* rpc_gui) {
++    if(!rpc_gui->is_streaming) return;
++    rpc_gui->is_streaming = false;
++    gui_remove_framebuffer_callback(
++        rpc_gui->gui, rpc_system_gui_screen_stream_frame_callback, rpc_gui);
++    furi_thread_flags_set(furi_thread_get_id(rpc_gui->transmit_thread), RpcGuiWorkerFlagExit);
++    furi_thread_join(rpc_gui->transmit_thread);
++    furi_thread_free(rpc_gui->transmit_thread);
++    pb_release(&PB_Main_msg, rpc_gui->transmit_frame);
++    free(rpc_gui->transmit_frame);
++    rpc_gui->transmit_frame = NULL;
++}
++
+ static void rpc_system_gui_stop_screen_stream_process(const PB_Main* request, void* context) {
+     furi_assert(request);
+     furi_assert(context);
+@@ -175,20 +227,7 @@ static void rpc_system_gui_stop_screen_stream_process(const PB_Main* request, vo
+     RpcSession* session = rpc_gui->session;
+     furi_assert(session);
+ 
+-    if(rpc_gui->is_streaming) {
+-        rpc_gui->is_streaming = false;
+-        // Remove GUI framebuffer callback
+-        gui_remove_framebuffer_callback(
+-            rpc_gui->gui, rpc_system_gui_screen_stream_frame_callback, context);
+-        // Stop and release worker thread
+-        furi_thread_flags_set(furi_thread_get_id(rpc_gui->transmit_thread), RpcGuiWorkerFlagExit);
+-        furi_thread_join(rpc_gui->transmit_thread);
+-        furi_thread_free(rpc_gui->transmit_thread);
+-        // Release frame
+-        pb_release(&PB_Main_msg, rpc_gui->transmit_frame);
+-        free(rpc_gui->transmit_frame);
+-        rpc_gui->transmit_frame = NULL;
+-    }
++    rpc_system_gui_release_stream(rpc_gui);
+ 
+     rpc_send_and_release_empty(session, request->command_id, PB_CommandStatus_OK);
+ }
+@@ -472,20 +511,7 @@ void rpc_system_gui_free(void* context) {
+         view_port_free(rpc_gui->rpc_session_active_viewport);
+     }
+ 
+-    if(rpc_gui->is_streaming) {
+-        rpc_gui->is_streaming = false;
+-        // Remove GUI framebuffer callback
+-        gui_remove_framebuffer_callback(
+-            rpc_gui->gui, rpc_system_gui_screen_stream_frame_callback, context);
+-        // Stop and release worker thread
+-        furi_thread_flags_set(furi_thread_get_id(rpc_gui->transmit_thread), RpcGuiWorkerFlagExit);
+-        furi_thread_join(rpc_gui->transmit_thread);
+-        furi_thread_free(rpc_gui->transmit_thread);
+-        // Release frame
+-        pb_release(&PB_Main_msg, rpc_gui->transmit_frame);
+-        free(rpc_gui->transmit_frame);
+-        rpc_gui->transmit_frame = NULL;
+-    }
++    rpc_system_gui_release_stream(rpc_gui);
+     furi_record_close(RECORD_INPUT_EVENTS);
+     furi_record_close(RECORD_GUI);
+     free(rpc_gui);
+diff --git a/applications/services/rpc/rpc_i.h b/applications/services/rpc/rpc_i.h
+index 7aeb6fa..aeb6384 100644
+--- a/applications/services/rpc/rpc_i.h
++++ b/applications/services/rpc/rpc_i.h
+@@ -21,6 +21,9 @@ typedef struct {
+     void* context;
+ } RpcHandler;
+ 
++/** Send one already-delimited protobuf message. Takes no ownership of buffer. */
++void rpc_send_serialized(RpcSession* session, uint8_t* buffer, size_t size);
++
+ void rpc_send(RpcSession* session, PB_Main* main_message);
+ 
+ void rpc_send_and_release(RpcSession* session, PB_Main* main_message);
+diff --git a/applications/settings/community_vgm_settings/application.fam b/applications/settings/community_vgm_settings/application.fam
+new file mode 100644
+index 0000000..f14df49
+--- /dev/null
++++ b/applications/settings/community_vgm_settings/application.fam
+@@ -0,0 +1,11 @@
++App(
++    appid="community_vgm_settings",
++    name="VGM Display (Preview)",
++    apptype=FlipperAppType.EXTSETTINGS,
++    entry_point="community_vgm_settings_app",
++    requires=["gui", "rpc_start"],
++    stack_size=1024,
++    order=41,
++    fap_version=(0, 2),
++    fap_category="assets",
++)
+diff --git a/applications/settings/community_vgm_settings/community_vgm_settings.c b/applications/settings/community_vgm_settings/community_vgm_settings.c
+new file mode 100644
+index 0000000..3da3a20
+--- /dev/null
++++ b/applications/settings/community_vgm_settings/community_vgm_settings.c
+@@ -0,0 +1,79 @@
++/* SPDX-License-Identifier: GPL-3.0-only */
++#include <furi.h>
++#include <gui/gui.h>
++#include <gui/modules/variable_item_list.h>
++#include <gui/view_dispatcher.h>
++#include <rpc/community_vgm.h>
++
++typedef struct {
++    const char* name;
++    uint8_t shift;
++    uint8_t count;
++} CommunityVgmSetting;
++
++static const CommunityVgmSetting options[] = {
++    {"VGM 0.3.1 control", 18, 2},
++    {"Red", 11, 32},
++    {"Green", 5, 64},
++    {"Blue", 0, 32},
++    {"Invert", 16, 2},
++    {"Bezel", 17, 2},
++};
++
++static void show_setting(VariableItem* row, const CommunityVgmSetting* setting, uint8_t index) {
++    if(setting->count == 2) {
++        variable_item_set_current_value_text(row, index ? "ON" : "OFF");
++    } else {
++        char text[3] = {0};
++        if(index < 10) {
++            text[0] = '0' + index;
++        } else {
++            text[0] = '0' + index / 10;
++            text[1] = '0' + index % 10;
++        }
++        variable_item_set_current_value_text(row, text);
++    }
++}
++
++static void change_setting(VariableItem* row) {
++    const CommunityVgmSetting* setting = variable_item_get_context(row);
++    const uint8_t index = variable_item_get_current_value_index(row);
++    const uint32_t mask = (uint32_t)(setting->count - 1) << setting->shift;
++    const uint32_t previous = community_vgm_control(COMMUNITY_VGM_READ);
++    community_vgm_control((previous & ~mask) | ((uint32_t)index << setting->shift));
++    show_setting(row, setting, index);
++}
++
++static bool leave_settings(void* context) {
++    view_dispatcher_stop(context);
++    return true;
++}
++
++int32_t community_vgm_settings_app(void* args) {
++    UNUSED(args);
++    Gui* gui = furi_record_open(RECORD_GUI);
++    ViewDispatcher* dispatcher = view_dispatcher_alloc();
++    VariableItemList* list = variable_item_list_alloc();
++    view_dispatcher_set_event_callback_context(dispatcher, dispatcher);
++    view_dispatcher_set_navigation_event_callback(dispatcher, leave_settings);
++    view_dispatcher_attach_to_gui(dispatcher, gui, ViewDispatcherTypeFullscreen);
++
++    uint32_t config = community_vgm_control(COMMUNITY_VGM_READ);
++    for(size_t i = 0; i < COUNT_OF(options); ++i) {
++        const CommunityVgmSetting* setting = &options[i];
++        VariableItem* row = variable_item_list_add(
++            list, setting->name, setting->count, change_setting, (void*)setting);
++        uint8_t index = (config >> setting->shift) & (setting->count - 1);
++        variable_item_set_current_value_index(row, index);
++        show_setting(row, setting, index);
++    }
++
++    view_dispatcher_add_view(dispatcher, 0, variable_item_list_get_view(list));
++    view_dispatcher_switch_to_view(dispatcher, 0);
++    view_dispatcher_run(dispatcher);
++    view_dispatcher_remove_view(dispatcher, 0);
++    variable_item_list_free(list);
++    view_dispatcher_free(dispatcher);
++    furi_record_close(RECORD_GUI);
++    return 0;
++}
+diff --git a/scripts/version.py b/scripts/version.py
+index 4ac357f..dc50268 100755
+--- a/scripts/version.py
++++ b/scripts/version.py
+@@ -3,7 +3,7 @@
+ import json
+ import os
+ import subprocess
+-from datetime import date, datetime
++from datetime import datetime
+ 
+ from flipper.app import App
+ 
+@@ -122,17 +122,14 @@ class Main(App):
+     def generate(self):
+         current_info = GitVersion(self.args.sourcedir).get_version_info()
+ 
+-        build_date = (
+-            date.today()
+-            if current_info["BUILD_DIRTY"]
+-            else current_info["GIT_COMMIT_DATE"]
+-        )
++        # Fixed preview revision date (2026-12-03 UTC), not the builder's wall clock.
++        build_date = datetime.utcfromtimestamp(1796256000)
+ 
+         current_info.update(
+             {
+                 "BUILD_DATE": build_date.strftime("%d-%m-%Y"),
+                 "TARGET": self.args.target,
+-                "FIRMWARE_ORIGIN": self.args.firmware_origin,
++                "FIRMWARE_ORIGIN": "Community VGM",
+             }
+         )
+ 
+diff --git a/targets/f7/api_symbols.csv b/targets/f7/api_symbols.csv
+index 4007cd5..9452d3e 100755
+--- a/targets/f7/api_symbols.csv
++++ b/targets/f7/api_symbols.csv
+@@ -1,5 +1,5 @@
+ entry,status,name,type,params
+-Version,+,88.26,,
++Version,+,88.27,,
+ Header,+,applications/drivers/subghz/cc1101_ext/cc1101_ext_interconnect.h,,
+ Header,+,applications/services/applications.h,,
+ Header,+,applications/services/bt/bt_service/bt.h,,
+@@ -49,6 +49,7 @@ Header,+,applications/services/notification/notification.h,,
+ Header,+,applications/services/notification/notification_app.h,,
+ Header,+,applications/services/notification/notification_messages.h,,
+ Header,+,applications/services/power/power_service/power.h,,
++Header,+,applications/services/rpc/community_vgm.h,,
+ Header,+,applications/services/rpc/rpc_app.h,,
+ Header,+,applications/services/storage/storage.h,,
+ Header,+,lib/bit_lib/bit_lib.h,,
+@@ -987,6 +988,7 @@ Function,+,cli_shell_start,void,CliShell*
+ Function,+,cli_sleep,_Bool,"PipeSide*, uint32_t"
+ Function,+,cli_vcp_disable,void,CliVcp*
+ Function,+,cli_vcp_enable,void,CliVcp*
++Function,+,community_vgm_control,uint32_t,uint32_t
+ Function,+,composite_api_resolver_add,void,"CompositeApiResolver*, const ElfApiInterface*"
+ Function,+,composite_api_resolver_alloc,CompositeApiResolver*,
+ Function,+,composite_api_resolver_free,void,CompositeApiResolver*

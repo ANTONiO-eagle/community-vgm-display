@@ -1,0 +1,4 @@
+PASS: all 262144 RGB565/invert/bezel combinations, in-place retry after redraw/OFF
+PASS: stock paths, packed state, frame bounds, real v0.3.1 decoding, duplicates, wrap, CRC, reconnect
+PASS: real v0.3.1 receiver applies manual RGB, inversion and bezel; retries after busy, no save queued
+PASS: generated Nanopb RPC, 1024/1040 B x 4 orientations, exact bounded packet, lossless decode

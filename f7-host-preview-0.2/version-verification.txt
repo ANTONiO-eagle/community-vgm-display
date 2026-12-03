@@ -1,0 +1,1 @@
+PASS: deterministic preview date generates the same version.inc.h and version.json as the tested build

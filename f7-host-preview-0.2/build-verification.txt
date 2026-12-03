@@ -1,0 +1,28 @@
+Pinned F7 base: 9c6327764c18fc8376b5941aa8bde79fe681fe8f
+arm-none-eabi-gcc (GCC) 12.3.1 20230626
+Zig 0.15.2
+FBT toolchain 39. TARGET_HW=7 COMPACT=1 DEBUG=0.
+
+Pinned baseline, prototype 0.1, prototype 0.2:
+
+baseline.log
+API 88.26, 875364 B, 214 pages.
+.data            700 (  0.68 K)
+.bss            7576 (  7.40 K)
+
+candidate-final.log
+API 88.27 (local), 875760 B, 214 pages.
+	APPCHK	build/f7-firmware-C/.extapps/community_vgm_settings.fap
+.data            704 (  0.69 K)
+.bss            7576 (  7.40 K)
+
+opt.log
+API 88.27 (local), 875840 B, 214 pages.
+.data            704 (  0.69 K)
+.bss            7576 (  7.40 K)
+	APPCHK	build/f7-firmware-C/.extapps/community_vgm_settings.fap
+
+FAP and candidate build exited 0; menu is generated at /ext/apps/assets/community_vgm_settings.fap.
+Runtime heap, frame timing, and hardware behavior: not measured.
+
+FAP: 22 -> 21 undefined imports; only __wrap_snprintf was removed.
