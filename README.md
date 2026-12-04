@@ -2,9 +2,11 @@
 
 This repository documents an independent, unofficial RP2040 display firmware experiment for the Video Game Module for Flipper Zero. It is not affiliated with or endorsed by Flipper Devices Inc. or DarkFlippers, and it is not an Unleashed branch or release. “Flipper Zero” is a trademark of Flipper Devices Inc.; “Video Game Module” identifies the hardware.
 
-## Community VGM F7 0.3 — awaiting hardware acceptance
+## Community VGM F7 0.3 — test pre-release
 
 [Source and reviewer handoff for F7 0.3](community-vgm-f7-0.3.md): Save to microSD, RGB LED Sync and the existing manual RGB, inversion and bezel controls. Includes the complete matched F7/FAP patch against pinned Unleashed 095, build scripts and verification. The [F7 0.3 test pre-release](https://github.com/ANTONiO-eagle/community-vgm-display/releases/tag/community-vgm-f7-v0.3.0-preview) provides the F7 microSD update, matching settings FAP, unchanged VGM Display 0.3.1 UF2 and SHA-256 checksums. No claim of an official integration or a fix for the separate Console issue.
+
+**Device-owner hardware test (2026-12-04):** the owner [reported a working combination](https://github.com/ANTONiO-eagle/community-vgm-display/releases/tag/community-vgm-f7-v0.3.0-preview#hardware-compatibility) of a recent stock Unleashed developer build, `community_vgm_settings.fap`, and the VGM Display 0.3.1 UF2. The exact developer build version and commit were not provided. This result does not cover stable Unleashed 095 or the separate Community VGM F7 0.3 host image.
 
 ## Community VGM F7 host preview 0.2
 
