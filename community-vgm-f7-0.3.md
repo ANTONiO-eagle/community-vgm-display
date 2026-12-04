@@ -1,6 +1,6 @@
 # Community VGM F7 0.3 — reviewer entry point
 
-This independent, unofficial Flipper Zero F7 host adds **Save to microSD** and **Sync RGB LEDs** to the existing manual RGB, inversion and bezel controls. It uses the unchanged **VGM Display 0.3.1** RP2040 firmware. The matched F7 update, FAP and UF2 will be used in the device owner's acceptance test; **this version is not yet hardware-verified**. No new binaries are published here.
+This independent, unofficial Flipper Zero F7 host adds **Save to microSD** and **Sync RGB LEDs** to the existing manual RGB, inversion and bezel controls. It uses the unchanged **VGM Display 0.3.1** RP2040 firmware. The matched F7 update, FAP and UF2 are available in the [F7 0.3 test pre-release](https://github.com/ANTONiO-eagle/community-vgm-display/releases/tag/community-vgm-f7-v0.3.0-preview) with SHA-256 checksums. **This version is not yet hardware-verified.**
 
 - **[Full matching F7/FAP source and review package](community-vgm-f7-source-0.3.zip)** — pinned base and submodules, patch, build/test scripts, test matrix, logs and flash measurements.
 - **[Browse the complete F7/FAP patch](community-vgm-f7-0.3.patch)** — all sources added or modified for the matched build.

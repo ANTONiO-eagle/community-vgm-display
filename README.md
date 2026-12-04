@@ -4,7 +4,7 @@ This repository documents an independent, unofficial RP2040 display firmware exp
 
 ## Community VGM F7 0.3 — awaiting hardware acceptance
 
-[Source and reviewer handoff for F7 0.3](community-vgm-f7-0.3.md): Save to microSD, RGB LED Sync and the existing manual RGB, inversion and bezel controls. Includes the complete matched F7/FAP patch against pinned Unleashed 095, build scripts and verification. The RP2040 UF2 remains the existing VGM Display 0.3.1; no new binaries are published here. No claim of an official integration or a fix for the separate Console issue.
+[Source and reviewer handoff for F7 0.3](community-vgm-f7-0.3.md): Save to microSD, RGB LED Sync and the existing manual RGB, inversion and bezel controls. Includes the complete matched F7/FAP patch against pinned Unleashed 095, build scripts and verification. The [F7 0.3 test pre-release](https://github.com/ANTONiO-eagle/community-vgm-display/releases/tag/community-vgm-f7-v0.3.0-preview) provides the F7 microSD update, matching settings FAP, unchanged VGM Display 0.3.1 UF2 and SHA-256 checksums. No claim of an official integration or a fix for the separate Console issue.
 
 ## Community VGM F7 host preview 0.2
 
